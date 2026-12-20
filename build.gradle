@@ -10,6 +10,10 @@ buildscript {
 }
 apply plugin: 'net.minecraftforge.gradle.forge'
 
+repositories {
+    maven { url = "https://bmclapi2.bangbang93.com/maven" }
+}
+
 version = "1.0"
 group = "com.tvoynik.hdskin"
 archivesBaseName = "hdskin"
