@@ -1,5 +1,6 @@
 package com.tvoynik.hdskin;
 
+import com.mojang.authlib.minecraft.MinecraftProfileTexture;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.network.NetworkPlayerInfo;
 import net.minecraft.client.renderer.texture.DynamicTexture;
@@ -11,7 +12,6 @@ import net.minecraftforge.fml.client.registry.ClientRegistry;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.gameevent.InputEvent;
 import net.minecraftforge.fml.common.gameevent.TickEvent;
-import net.minecraftforge.fml.relauncher.ReflectionHelper;
 import net.minecraftforge.fml.relauncher.Side;
 import net.minecraftforge.fml.relauncher.SideOnly;
 import org.lwjgl.input.Keyboard;
@@ -26,14 +26,21 @@ import java.util.*;
 @SideOnly(Side.CLIENT)
 public class ClientSkins {
     public static KeyBinding key;
-    private static Field skinField;
+    private static Field mapField;
     private static final Map<UUID, ResourceLocation> textures = new HashMap<>();
     private static final Map<UUID, List<byte[]>> incoming = new HashMap<>();
 
     public static void init() {
         key = new KeyBinding("Открыть HD скины", Keyboard.KEY_K, "HD Skin");
         ClientRegistry.registerKeyBinding(key);
-        skinField = ReflectionHelper.findField(NetworkPlayerInfo.class, "locationSkin", "field_178865_e");
+        // ищем в NetworkPlayerInfo единственную таблицу с текстурами (по типу, без имён полей)
+        for (Field f : NetworkPlayerInfo.class.getDeclaredFields()) {
+            if (Map.class.isAssignableFrom(f.getType())) {
+                f.setAccessible(true);
+                mapField = f;
+                break;
+            }
+        }
         MinecraftForge.EVENT_BUS.register(new ClientSkins());
     }
 
@@ -76,14 +83,19 @@ public class ClientSkins {
         }
     }
 
+    @SuppressWarnings("unchecked")
     private static void apply(UUID id) {
         ResourceLocation loc = textures.get(id);
         Minecraft mc = Minecraft.getMinecraft();
-        if (loc == null || mc.getConnection() == null) return;
+        if (loc == null || mapField == null || mc.getConnection() == null) return;
         NetworkPlayerInfo info = mc.getConnection().getPlayerInfo(id);
         if (info == null) return;
         try {
-            skinField.set(info, loc);
+            Map<MinecraftProfileTexture.Type, ResourceLocation> m =
+                    (Map<MinecraftProfileTexture.Type, ResourceLocation>) mapField.get(info);
+            if (m != null && m.get(MinecraftProfileTexture.Type.SKIN) != loc) {
+                m.put(MinecraftProfileTexture.Type.SKIN, loc);
+            }
         } catch (Exception ignored) {}
     }
 
