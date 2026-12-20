@@ -33,7 +33,6 @@ public class ClientSkins {
     public static void init() {
         key = new KeyBinding("Открыть HD скины", Keyboard.KEY_K, "HD Skin");
         ClientRegistry.registerKeyBinding(key);
-        // ищем в NetworkPlayerInfo единственную таблицу с текстурами (по типу, без имён полей)
         for (Field f : NetworkPlayerInfo.class.getDeclaredFields()) {
             if (Map.class.isAssignableFrom(f.getType())) {
                 f.setAccessible(true);
@@ -52,6 +51,29 @@ public class ClientSkins {
             int to = Math.min(png.length, from + HDSkinMod.CHUNK);
             HDSkinMod.NET.sendToServer(new SkinChunk(id, i, total, Arrays.copyOfRange(png, from, to)));
         }
+    }
+
+    // применить свой скин сразу, не дожидаясь сервера
+    public static void applyLocal(byte[] png) {
+        UUID id = Minecraft.getMinecraft().player.getUniqueID();
+        List<byte[]> l = new ArrayList<>();
+        l.add(png);
+        build(id, l);
+    }
+
+    // проверка: встал ли скин на самом деле
+    public static String check() {
+        Minecraft mc = Minecraft.getMinecraft();
+        UUID id = mc.player.getUniqueID();
+        ResourceLocation loc = textures.get(id);
+        if (loc == null) return "Текстура не создана";
+        if (mapField == null) return "Не найдено поле скинов";
+        if (mc.getConnection() == null) return "Нет подключения";
+        if (mc.getConnection().getPlayerInfo(id) == null) return "Игрок не найден в списке";
+        apply(id);
+        ResourceLocation now = mc.player.getLocationSkin();
+        if (loc.equals(now)) return "OK: скин применён";
+        return "Скин перебивает другой мод";
     }
 
     public static void receive(SkinChunk m) {
