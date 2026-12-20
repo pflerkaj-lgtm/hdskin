@@ -14,6 +14,7 @@ import java.nio.file.Files;
 public class GuiHDSkin extends GuiScreen {
     private GuiTextField pathField;
     private String status = "Вставь путь к PNG файлу (Ctrl+V) и нажми Enter";
+    private String status2 = "";
 
     @Override
     public void initGui() {
@@ -53,8 +54,9 @@ public class GuiHDSkin extends GuiScreen {
     @Override
     public void drawScreen(int mx, int my, float pt) {
         drawDefaultBackground();
-        drawCenteredString(fontRenderer, "HD Skin", width / 2, height / 2 - 50, 0xFFFFFF);
-        drawCenteredString(fontRenderer, status, width / 2, height / 2 - 30, 0xAAAAAA);
+        drawCenteredString(fontRenderer, "HD Skin", width / 2, height / 2 - 60, 0xFFFFFF);
+        drawCenteredString(fontRenderer, status, width / 2, height / 2 - 40, 0xAAAAAA);
+        drawCenteredString(fontRenderer, status2, width / 2, height / 2 - 28, 0xFFDD55);
         pathField.drawTextBox();
         super.drawScreen(mx, my, pt);
     }
@@ -71,17 +73,22 @@ public class GuiHDSkin extends GuiScreen {
             BufferedImage img = ImageIO.read(file);
             if (img == null) {
                 status = "Это не картинка или файл не найден";
+                status2 = "";
                 return;
             }
             byte[] bytes = Files.readAllBytes(file.toPath());
             if (bytes.length > HDSkinMod.CHUNK * HDSkinMod.MAX_CHUNKS) {
                 status = "Файл слишком большой (максимум ~4 МБ)";
+                status2 = "";
                 return;
             }
+            ClientSkins.applyLocal(bytes);
             ClientSkins.send(bytes);
-            status = "Отправлено! Размер: " + img.getWidth() + "x" + img.getHeight();
+            status = "Размер: " + img.getWidth() + "x" + img.getHeight() + ", отправлено на сервер";
+            status2 = ClientSkins.check();
         } catch (Exception ex) {
             status = "Ошибка: " + ex.getMessage();
+            status2 = "";
             ex.printStackTrace();
         }
     }
