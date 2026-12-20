@@ -1,0 +1,10 @@
+[
+  {
+    "modid": "hdskin",
+    "name": "HD Skin",
+    "description": "HD skins visible to all players with the mod",
+    "version": "1.0",
+    "mcversion": "1.12.2",
+    "authorList": ["you"]
+  }
+]
