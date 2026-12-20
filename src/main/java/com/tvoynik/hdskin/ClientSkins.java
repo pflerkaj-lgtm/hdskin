@@ -2,11 +2,14 @@ package com.tvoynik.hdskin;
 
 import com.mojang.authlib.minecraft.MinecraftProfileTexture;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.model.ModelBase;
 import net.minecraft.client.network.NetworkPlayerInfo;
+import net.minecraft.client.renderer.entity.RenderLivingBase;
+import net.minecraft.client.renderer.entity.RenderManager;
+import net.minecraft.client.renderer.entity.RenderPlayer;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.client.settings.KeyBinding;
 import net.minecraft.util.ResourceLocation;
-import net.minecraftforge.client.event.RenderPlayerEvent;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.fml.client.registry.ClientRegistry;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
@@ -27,6 +30,9 @@ import java.util.*;
 public class ClientSkins {
     public static KeyBinding key;
     private static Field mapField;
+    private static boolean installTried = false;
+    private static boolean installed = false;
+    private static String installError = "";
     private static final Map<UUID, ResourceLocation> textures = new HashMap<>();
     private static final Map<UUID, List<byte[]>> incoming = new HashMap<>();
 
@@ -43,6 +49,10 @@ public class ClientSkins {
         MinecraftForge.EVENT_BUS.register(new ClientSkins());
     }
 
+    public static ResourceLocation get(UUID id) {
+        return textures.get(id);
+    }
+
     public static void send(byte[] png) {
         UUID id = Minecraft.getMinecraft().player.getUniqueID();
         int total = (png.length + HDSkinMod.CHUNK - 1) / HDSkinMod.CHUNK;
@@ -53,7 +63,6 @@ public class ClientSkins {
         }
     }
 
-    // применить свой скин сразу, не дожидаясь сервера
     public static void applyLocal(byte[] png) {
         UUID id = Minecraft.getMinecraft().player.getUniqueID();
         List<byte[]> l = new ArrayList<>();
@@ -61,19 +70,13 @@ public class ClientSkins {
         build(id, l);
     }
 
-    // проверка: встал ли скин на самом деле
     public static String check() {
         Minecraft mc = Minecraft.getMinecraft();
         UUID id = mc.player.getUniqueID();
-        ResourceLocation loc = textures.get(id);
-        if (loc == null) return "Текстура не создана";
-        if (mapField == null) return "Не найдено поле скинов";
-        if (mc.getConnection() == null) return "Нет подключения";
-        if (mc.getConnection().getPlayerInfo(id) == null) return "Игрок не найден в списке";
-        apply(id);
-        ResourceLocation now = mc.player.getLocationSkin();
-        if (loc.equals(now)) return "OK: скин применён";
-        return "Скин перебивает другой мод";
+        if (textures.get(id) == null) return "Текстура не создана";
+        if (!installTried) install();
+        if (!installed) return "Не удалось перехватить рендер: " + installError;
+        return "OK: скин применён, нажми F5";
     }
 
     public static void receive(SkinChunk m) {
@@ -105,6 +108,56 @@ public class ClientSkins {
         }
     }
 
+    // подменяем отрисовщик игрока на свой (имена полей не нужны, ищем по типу)
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private static void install() {
+        installTried = true;
+        try {
+            RenderManager rm = Minecraft.getMinecraft().getRenderManager();
+            Map<String, RenderPlayer> skinMap = null;
+            for (Field f : RenderManager.class.getDeclaredFields()) {
+                if (!Map.class.isAssignableFrom(f.getType())) continue;
+                f.setAccessible(true);
+                Object o = f.get(rm);
+                if (o instanceof Map && ((Map) o).get("default") instanceof RenderPlayer) {
+                    skinMap = (Map<String, RenderPlayer>) o;
+                    break;
+                }
+            }
+            if (skinMap == null) {
+                installError = "не найдена таблица рендера";
+                return;
+            }
+            for (String k : new ArrayList<>(skinMap.keySet())) {
+                RenderPlayer old = skinMap.get(k);
+                if (old instanceof HDRender) continue;
+                HDRender n = new HDRender(rm, "slim".equals(k));
+                copyState(old, n);
+                skinMap.put(k, n);
+            }
+            installed = true;
+        } catch (Throwable t) {
+            installError = String.valueOf(t);
+            t.printStackTrace();
+        }
+    }
+
+    // переносим модель и слои (броня, предметы, слои других модов) со старого отрисовщика
+    private static void copyState(RenderPlayer from, RenderPlayer to) {
+        try {
+            for (Field f : RenderLivingBase.class.getDeclaredFields()) {
+                if (java.lang.reflect.Modifier.isStatic(f.getModifiers())) continue;
+                f.setAccessible(true);
+                if (ModelBase.class.isAssignableFrom(f.getType())
+                        || List.class.isAssignableFrom(f.getType())) {
+                    f.set(to, f.get(from));
+                }
+            }
+        } catch (Throwable t) {
+            t.printStackTrace();
+        }
+    }
+
     @SuppressWarnings("unchecked")
     private static void apply(UUID id) {
         ResourceLocation loc = textures.get(id);
@@ -131,11 +184,7 @@ public class ClientSkins {
     @SubscribeEvent
     public void onTick(TickEvent.ClientTickEvent e) {
         if (e.phase != TickEvent.Phase.END) return;
+        if (!installTried) install();
         for (UUID id : new ArrayList<>(textures.keySet())) apply(id);
-    }
-
-    @SubscribeEvent
-    public void onRender(RenderPlayerEvent.Pre e) {
-        apply(e.getEntityPlayer().getUniqueID());
     }
 }
